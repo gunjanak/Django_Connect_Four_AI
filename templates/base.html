@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>{% block title %}Connect Four Arena{% endblock %}</title>
+{% load static %}
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0a0a0e;--surface:#12121a;--surface2:#1a1a26;--border:#252535;--red:#e8334a;--red-dim:#8a1f2c;--red-glow:rgba(232,51,74,0.25);--yellow:#f5c518;--yellow-dim:#7a6208;--yellow-glow:rgba(245,197,24,0.25);--text:#eeeaf0;--text-dim:#7a7888;--win:#4cbe7a;--loss:#e8334a;--draw:#7a8caf;--radius:6px;}
+*{box-sizing:border-box;margin:0;padding:0;}
+body{background:var(--bg);color:var(--text);font-family:'Inter',sans-serif;font-size:15px;min-height:100vh;line-height:1.6;}
+nav{background:var(--surface);border-bottom:1px solid var(--border);padding:0 2rem;display:flex;align-items:center;justify-content:space-between;height:58px;position:sticky;top:0;z-index:100;}
+.nav-brand{font-family:'Bebas Neue',sans-serif;font-size:1.5rem;letter-spacing:.12em;color:var(--red);text-decoration:none;display:flex;align-items:center;gap:.5rem;}
+.nav-disc{width:20px;height:20px;border-radius:50%;background:var(--red);box-shadow:0 0 10px var(--red-glow);}
+.nav-disc.y{background:var(--yellow);box-shadow:0 0 10px var(--yellow-glow);}
+.nav-links{display:flex;align-items:center;gap:1.5rem;}
+.nav-links a{color:var(--text-dim);text-decoration:none;font-size:.82rem;font-weight:500;transition:color .2s;}
+.nav-links a:hover{color:var(--text);}
+.nav-elo{background:linear-gradient(135deg,var(--red-dim),var(--red));color:#fff;font-size:.72rem;font-weight:600;padding:3px 10px;border-radius:20px;}
+.container{max-width:1100px;margin:0 auto;padding:2rem;}
+.messages-wrap{padding:.75rem 2rem 0;}
+.msg{padding:.6rem 1rem;margin-bottom:.5rem;border-left:3px solid var(--red);background:rgba(232,51,74,0.08);font-size:.85rem;}
+.btn{display:inline-block;padding:.55rem 1.4rem;background:transparent;color:var(--red);border:1px solid var(--red-dim);font-family:'Inter',sans-serif;font-size:.78rem;font-weight:600;letter-spacing:.06em;text-transform:uppercase;text-decoration:none;cursor:pointer;transition:all .2s;border-radius:var(--radius);}
+.btn:hover{background:rgba(232,51,74,0.1);border-color:var(--red);}
+.btn-primary{background:linear-gradient(135deg,var(--red-dim),var(--red));color:#fff;border-color:var(--red);}
+.btn-primary:hover{filter:brightness(1.15);}
+</style>
+</head>
+<body>
+<nav>
+  <a href="/" class="nav-brand"><div class="nav-disc"></div><div class="nav-disc y"></div>Connect Four</a>
+  <div class="nav-links">
+    <a href="/game/">Play</a>
+    {% if user.is_authenticated %}
+      <a href="/profile/">Profile</a>
+      <span class="nav-elo">ELO {{ user.elo }}</span>
+      <a href="/accounts/logout/">Logout</a>
+    {% else %}
+      <a href="/accounts/login/">Login</a>
+      <a href="/accounts/register/">Register</a>
+    {% endif %}
+  </div>
+</nav>
+{% if messages %}
+<div class="messages-wrap">{% for message in messages %}<div class="msg">{{ message }}</div>{% endfor %}</div>
+{% endif %}
+{% block content %}{% endblock %}
+</body>
+</html>

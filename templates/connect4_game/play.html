@@ -1,0 +1,471 @@
+{% extends 'base.html' %}
+{% block title %}Play vs AI (Depth {{ depth }}) — Connect Four{% endblock %}
+{% block content %}
+<style>
+/* ── Layout ── */
+.play-wrap{max-width:980px;margin:0 auto;padding:1.5rem 1rem;display:flex;gap:24px;align-items:flex-start;flex-wrap:wrap;justify-content:center;}
+@media(max-width:700px){.play-wrap{flex-direction:column;align-items:center;}}
+
+/* ── Board ── */
+.board-section{display:flex;flex-direction:column;align-items:center;gap:12px;}
+
+/* Column hover arrows */
+.col-arrows{display:flex;gap:6px;}
+.col-arrow{width:64px;height:28px;display:flex;align-items:center;justify-content:center;cursor:pointer;border-radius:4px;transition:all .15s;font-size:1.1rem;color:transparent;}
+.col-arrow:hover{background:rgba(232,51,74,0.15);color:var(--red);}
+.col-arrow.ai-turn:hover{color:transparent;cursor:default;background:transparent;}
+.col-arrow.yellow:hover{color:var(--yellow);background:rgba(245,197,24,0.12);}
+
+/* Board frame */
+.board-frame{background:linear-gradient(180deg,#1a2a5c,#152050);border-radius:12px;padding:10px;box-shadow:0 0 60px rgba(20,40,120,0.5),0 20px 60px rgba(0,0,0,0.7);}
+.board-grid{display:grid;grid-template-columns:repeat(7,64px);grid-template-rows:repeat(6,64px);gap:6px;}
+.cell{width:64px;height:64px;border-radius:50%;background:#0d1a40;position:relative;transition:box-shadow .2s;cursor:pointer;}
+.cell::after{content:'';position:absolute;inset:4px;border-radius:50%;background:rgba(255,255,255,0.03);}
+.cell.red{background:var(--red);box-shadow:0 0 20px var(--red-glow),inset 0 -4px 8px rgba(0,0,0,0.3);}
+.cell.yellow{background:var(--yellow);box-shadow:0 0 20px var(--yellow-glow),inset 0 -4px 8px rgba(0,0,0,0.2);}
+.cell.drop-preview.red{background:rgba(232,51,74,0.3);}
+.cell.drop-preview.yellow{background:rgba(245,197,24,0.25);}
+.cell.win-flash{animation:winpulse .6s ease-in-out infinite alternate;}
+@keyframes winpulse{from{filter:brightness(1)}to{filter:brightness(1.6) saturate(1.4)}}
+
+/* ── Sidebar ── */
+.sidebar{display:flex;flex-direction:column;gap:14px;min-width:220px;max-width:240px;}
+.panel{background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:16px;}
+.panel-title{font-size:.62rem;font-weight:700;text-transform:uppercase;letter-spacing:.16em;color:var(--red);margin-bottom:12px;}
+
+.status-text{font-size:.85rem;color:var(--text);line-height:1.5;min-height:36px;}
+.status-text.thinking{color:var(--yellow);animation:pulse 1s ease-in-out infinite;}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.4}}
+
+.player-row{display:flex;justify-content:space-between;gap:8px;margin-top:10px;}
+.p-box{flex:1;background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:8px;text-align:center;}
+.p-box.active-red{border-color:var(--red);box-shadow:0 0 10px var(--red-glow);}
+.p-box.active-yellow{border-color:var(--yellow);box-shadow:0 0 10px var(--yellow-glow);}
+.p-disc{width:16px;height:16px;border-radius:50%;margin:0 auto 4px;}
+.p-disc.red{background:var(--red);}
+.p-disc.yellow{background:var(--yellow);}
+.p-name{font-size:.72rem;font-weight:600;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.p-elo{font-size:.68rem;color:var(--text-dim);margin-top:2px;}
+
+.setting{margin-bottom:10px;}
+.setting label{font-size:.65rem;font-weight:600;color:var(--text-dim);display:block;margin-bottom:5px;text-transform:uppercase;letter-spacing:.06em;}
+.setting select{width:100%;background:var(--bg);border:1px solid var(--border);color:var(--text);font-family:'Inter',sans-serif;font-size:.78rem;padding:6px 8px;border-radius:4px;outline:none;appearance:none;}
+.setting select:focus{border-color:var(--red-dim);}
+
+.act-btn{width:100%;padding:9px;background:transparent;border:1px solid var(--red-dim);color:var(--red);font-family:'Inter',sans-serif;font-size:.72rem;font-weight:600;letter-spacing:.08em;text-transform:uppercase;border-radius:4px;cursor:pointer;transition:background .15s;margin-bottom:7px;}
+.act-btn:last-child{margin-bottom:0;}
+.act-btn:hover{background:rgba(232,51,74,0.1);border-color:var(--red);}
+
+/* move log */
+.move-log{height:160px;overflow-y:auto;font-size:.72rem;line-height:1.9;color:var(--text-dim);scrollbar-width:thin;scrollbar-color:var(--border) transparent;}
+.ml-row{display:flex;gap:6px;}
+.ml-num{color:var(--red-dim);min-width:20px;}
+.ml-r{color:var(--red);}
+.ml-y{color:var(--yellow);}
+
+/* ── Game-over overlay ── */
+.go-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.75);backdrop-filter:blur(6px);z-index:200;align-items:center;justify-content:center;}
+.go-overlay.show{display:flex;}
+.go-card{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:2.5rem;text-align:center;max-width:380px;width:90%;}
+.go-discs{display:flex;justify-content:center;gap:10px;margin-bottom:1rem;}
+.go-disc{width:36px;height:36px;border-radius:50%;}
+.go-disc.red{background:var(--red);box-shadow:0 0 20px var(--red-glow);}
+.go-disc.yellow{background:var(--yellow);box-shadow:0 0 20px var(--yellow-glow);}
+.go-title{font-family:'Bebas Neue',sans-serif;font-size:2.5rem;letter-spacing:.1em;margin-bottom:.4rem;}
+.go-title.win{color:var(--win);}
+.go-title.loss{color:var(--loss);}
+.go-title.draw{color:var(--draw);}
+.go-elo-change{font-family:'Bebas Neue',sans-serif;font-size:2rem;letter-spacing:.05em;}
+.go-elo-change.pos{color:var(--win);}
+.go-elo-change.neg{color:var(--loss);}
+.go-elo-change.zero{color:var(--draw);}
+.go-sub{color:var(--text-dim);font-size:.88rem;margin:.5rem 0 1.5rem;}
+.go-btns{display:flex;gap:.75rem;justify-content:center;}
+</style>
+
+<div class="play-wrap">
+
+  <!-- Board column -->
+  <div class="board-section">
+    <!-- Clickable column arrows -->
+    <div class="col-arrows" id="col-arrows">
+      {% for c in "0123456" %}
+      <div class="col-arrow" data-col="{{ c }}" onclick="handleColClick({{ c }})">▼</div>
+      {% endfor %}
+    </div>
+
+    <div class="board-frame">
+      <div class="board-grid" id="board-grid">
+        {% for i in "012345678901234567890123456789012345678901" %}
+        <div class="cell" id="cell-0-0"></div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+
+  <!-- Sidebar -->
+  <div class="sidebar">
+    <div class="panel">
+      <div class="panel-title">Status</div>
+      <div class="status-text" id="status">Your turn — drop a red disc</div>
+      <div class="player-row">
+        <div class="p-box active-red" id="pbox-human">
+          <div class="p-disc red"></div>
+          <div class="p-name">{{ request.user.username }}</div>
+          <div class="p-elo">ELO <span id="live-elo">{{ player_elo }}</span></div>
+        </div>
+        <div class="p-box" id="pbox-ai">
+          <div class="p-disc yellow" id="ai-disc"></div>
+          <div class="p-name">AI Depth {{ depth }}</div>
+          <div class="p-elo">ELO {{ ai_elo }}</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-title">Settings</div>
+      <div class="setting">
+        <label>You play as</label>
+        <select id="side-sel" onchange="resetGame()">
+          <option value="R">Red (moves first)</option>
+          <option value="Y">Yellow (moves second)</option>
+        </select>
+      </div>
+      <div class="setting">
+        <label>AI Depth</label>
+        <select id="depth-sel" onchange="resetGame()">
+          {% for d, e in depths %}
+          <option value="{{ d }}" {% if d == depth %}selected{% endif %}>{{ d }} — ELO {{ e }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <button class="act-btn" onclick="resetGame()">New Game</button>
+    </div>
+
+    <div class="panel">
+      <div class="panel-title">Move History</div>
+      <div class="move-log" id="move-log"></div>
+    </div>
+  </div>
+</div>
+
+<!-- Game-over overlay -->
+<div class="go-overlay" id="go-overlay">
+  <div class="go-card">
+    <div class="go-discs" id="go-discs"></div>
+    <div class="go-title" id="go-title">Victory!</div>
+    <div class="go-elo-change" id="go-elo-change"></div>
+    <div class="go-sub" id="go-sub"></div>
+    <div class="go-btns">
+      <button class="act-btn" style="margin:0" onclick="resetGame();document.getElementById('go-overlay').classList.remove('show')">Play Again</button>
+      <a href="/profile/" class="act-btn" style="display:inline-block;text-align:center;text-decoration:none;padding:9px 16px">Profile</a>
+    </div>
+  </div>
+</div>
+
+<script>
+// ── Django context ────────────────────────────────────────────────────────────
+const CSRF_TOKEN = '{{ csrf_token }}';
+const SAVE_URL   = '/game/save/';
+const ROWS = 6, COLS = 7;
+
+// ── Connect Four Engine ───────────────────────────────────────────────────────
+// board[row][col]: 0=empty, 1=human, 2=AI
+let board, humanColor, aiColor, humanDisc, aiDisc;
+let currentTurn, gameOver, thinking, moveCount;
+let moveHistory, gameStartTime, savedToServer;
+
+function emptyBoard(){ return Array.from({length:ROWS},()=>Array(COLS).fill(0)); }
+
+function getDepth(){ return parseInt(document.getElementById('depth-sel').value); }
+
+// Drop disc into column — returns row placed or -1 if full
+function dropDisc(b, col, player){
+  for(let r = ROWS-1; r >= 0; r--){
+    if(b[r][col] === 0){ b[r][col] = player; return r; }
+  }
+  return -1;
+}
+
+function isValidCol(b, col){ return b[0][col] === 0; }
+function getValidCols(b){ return [3,2,4,1,5,0,6].filter(c => isValidCol(b,c)); } // center-first order
+
+// Check win for a player
+function checkWin(b, player){
+  // horizontal
+  for(let r=0;r<ROWS;r++) for(let c=0;c<=COLS-4;c++)
+    if(b[r][c]===player&&b[r][c+1]===player&&b[r][c+2]===player&&b[r][c+3]===player) return[[r,c],[r,c+1],[r,c+2],[r,c+3]];
+  // vertical
+  for(let r=0;r<=ROWS-4;r++) for(let c=0;c<COLS;c++)
+    if(b[r][c]===player&&b[r+1][c]===player&&b[r+2][c]===player&&b[r+3][c]===player) return[[r,c],[r+1,c],[r+2,c],[r+3,c]];
+  // diagonal down-right
+  for(let r=0;r<=ROWS-4;r++) for(let c=0;c<=COLS-4;c++)
+    if(b[r][c]===player&&b[r+1][c+1]===player&&b[r+2][c+2]===player&&b[r+3][c+3]===player) return[[r,c],[r+1,c+1],[r+2,c+2],[r+3,c+3]];
+  // diagonal up-right
+  for(let r=3;r<ROWS;r++) for(let c=0;c<=COLS-4;c++)
+    if(b[r][c]===player&&b[r-1][c+1]===player&&b[r-2][c+2]===player&&b[r-3][c+3]===player) return[[r,c],[r-1,c+1],[r-2,c+2],[r-3,c+3]];
+  return null;
+}
+
+function isBoardFull(b){ return b[0].every(c=>c!==0); }
+
+// ── Evaluation heuristic ──────────────────────────────────────────────────────
+function scoreWindow(window, player){
+  const opp = player===1?2:1;
+  const pCount = window.filter(x=>x===player).length;
+  const eCount = window.filter(x=>x===0).length;
+  const oCount = window.filter(x=>x===opp).length;
+  if(pCount===4) return 100;
+  if(pCount===3&&eCount===1) return 5;
+  if(pCount===2&&eCount===2) return 2;
+  if(oCount===3&&eCount===1) return -4;
+  return 0;
+}
+
+function scoreBoard(b, player){
+  let score = 0;
+  // Center column preference
+  const centerCol = b.map(r=>r[3]);
+  score += centerCol.filter(x=>x===player).length * 3;
+  // Horizontal
+  for(let r=0;r<ROWS;r++) for(let c=0;c<=COLS-4;c++) score+=scoreWindow([b[r][c],b[r][c+1],b[r][c+2],b[r][c+3]],player);
+  // Vertical
+  for(let c=0;c<COLS;c++) for(let r=0;r<=ROWS-4;r++) score+=scoreWindow([b[r][c],b[r+1][c],b[r+2][c],b[r+3][c]],player);
+  // Diagonal /
+  for(let r=3;r<ROWS;r++) for(let c=0;c<=COLS-4;c++) score+=scoreWindow([b[r][c],b[r-1][c+1],b[r-2][c+2],b[r-3][c+3]],player);
+  // Diagonal \
+  for(let r=0;r<=ROWS-4;r++) for(let c=0;c<=COLS-4;c++) score+=scoreWindow([b[r][c],b[r+1][c+1],b[r+2][c+2],b[r+3][c+3]],player);
+  return score;
+}
+
+function isTerminal(b){
+  return checkWin(b,1)||checkWin(b,2)||isBoardFull(b);
+}
+
+function minimax(b, depth, alpha, beta, maximizing){
+  const valid = getValidCols(b);
+  const terminal = isTerminal(b);
+  if(depth===0||terminal){
+    if(terminal){
+      if(checkWin(b,2)) return [null, 1000000+depth];
+      if(checkWin(b,1)) return [null,-1000000-depth];
+      return [null,0];
+    }
+    return [null, scoreBoard(b,2)];
+  }
+  if(maximizing){
+    let bestScore=-Infinity, bestCol=valid[0];
+    for(const col of valid){
+      const nb=b.map(r=>[...r]);
+      dropDisc(nb,col,2);
+      const [,score]=minimax(nb,depth-1,alpha,beta,false);
+      if(score>bestScore){bestScore=score;bestCol=col;}
+      alpha=Math.max(alpha,score);
+      if(alpha>=beta) break;
+    }
+    return [bestCol,bestScore];
+  } else {
+    let bestScore=Infinity, bestCol=valid[0];
+    for(const col of valid){
+      const nb=b.map(r=>[...r]);
+      dropDisc(nb,col,1);
+      const [,score]=minimax(nb,depth-1,alpha,beta,true);
+      if(score<bestScore){bestScore=score;bestCol=col;}
+      beta=Math.min(beta,score);
+      if(alpha>=beta) break;
+    }
+    return [bestCol,bestScore];
+  }
+}
+
+// ── UI rendering ──────────────────────────────────────────────────────────────
+function buildBoardDOM(){
+  const grid = document.getElementById('board-grid');
+  grid.innerHTML='';
+  for(let r=0;r<ROWS;r++){
+    for(let c=0;c<COLS;c++){
+      const cell=document.createElement('div');
+      cell.className='cell';
+      cell.id=`cell-${r}-${c}`;
+      cell.dataset.col=c;
+      cell.addEventListener('click',()=>handleColClick(c));
+      cell.addEventListener('mouseenter',()=>showPreview(c));
+      cell.addEventListener('mouseleave',clearPreview);
+      grid.appendChild(cell);
+    }
+  }
+}
+
+function renderBoard(){
+  for(let r=0;r<ROWS;r++) for(let c=0;c<COLS;c++){
+    const cell=document.getElementById(`cell-${r}-${c}`);
+    cell.className='cell';
+    if(board[r][c]===1) cell.classList.add(humanDisc);
+    else if(board[r][c]===2) cell.classList.add(aiDisc);
+  }
+}
+
+function showPreview(col){
+  if(gameOver||thinking||currentTurn!==1) return;
+  clearPreview();
+  // Find the row that would be filled
+  for(let r=ROWS-1;r>=0;r--){
+    if(board[r][col]===0){
+      document.getElementById(`cell-${r}-${col}`).classList.add('drop-preview',humanDisc);
+      break;
+    }
+  }
+}
+
+function clearPreview(){
+  document.querySelectorAll('.drop-preview').forEach(el=>el.classList.remove('drop-preview','red','yellow'));
+}
+
+function updateArrows(){
+  const arrows=document.querySelectorAll('.col-arrow');
+  arrows.forEach(a=>{
+    a.className='col-arrow';
+    if(currentTurn!==1||gameOver||thinking){
+      a.classList.add('ai-turn');
+    } else {
+      a.classList.add(humanDisc==='red'?'red':'yellow');
+    }
+  });
+}
+
+function renderMoveLog(){
+  const log=document.getElementById('move-log'); log.innerHTML='';
+  moveHistory.forEach((e,i)=>{
+    const row=document.createElement('div'); row.className='ml-row';
+    const hn=`<span class="ml-num">${i+1}.</span>`;
+    const hm=e.human!==null?`<span class="ml-${humanDisc==='red'?'r':'y'}">Col ${e.human+1}</span>`:'';
+    const am=e.ai!==null?`<span class="ml-${aiDisc==='red'?'r':'y'}">Col ${e.ai+1}</span>`:'';
+    row.innerHTML=hn+hm+(am?` ${am}`:'');
+    log.appendChild(row);
+  });
+  log.scrollTop=log.scrollHeight;
+}
+
+function updatePlayerBoxes(){
+  const hbox=document.getElementById('pbox-human');
+  const abox=document.getElementById('pbox-ai');
+  hbox.className='p-box'+(currentTurn===1&&!gameOver?` active-${humanDisc}`:'');
+  abox.className='p-box'+(currentTurn===2&&!gameOver?` active-${aiDisc}`:'');
+}
+
+function setStatus(msg,cls=''){
+  const el=document.getElementById('status');
+  el.textContent=msg; el.className='status-text'+(cls?' '+cls:'');
+}
+
+// ── Game logic ────────────────────────────────────────────────────────────────
+function handleColClick(col){
+  if(gameOver||thinking||currentTurn!==1) return;
+  if(!isValidCol(board,col)){ setStatus('Column full — pick another!'); return; }
+  clearPreview();
+  const row=dropDisc(board,col,1); moveCount++;
+  if(moveHistory.length===0||moveHistory[moveHistory.length-1].ai!==null)
+    moveHistory.push({human:col,ai:null});
+  else moveHistory[moveHistory.length-1].human=col;
+  renderBoard();
+  renderMoveLog();
+  const win=checkWin(board,1);
+  if(win){ highlightWin(win); endGame('win'); return; }
+  if(isBoardFull(board)){ endGame('draw'); return; }
+  currentTurn=2; updatePlayerBoxes(); updateArrows();
+  setStatus('AI is thinking…','thinking');
+  thinking=true;
+  setTimeout(doAIMove,80);
+}
+
+function doAIMove(){
+  const depth=getDepth();
+  const [bestCol]=minimax(board,depth,-Infinity,Infinity,true);
+  thinking=false;
+  if(bestCol===null){ endGame('draw'); return; }
+  const row=dropDisc(board,bestCol,2); moveCount++;
+  if(moveHistory.length&&moveHistory[moveHistory.length-1].ai===null)
+    moveHistory[moveHistory.length-1].ai=bestCol;
+  else moveHistory.push({human:null,ai:bestCol});
+  renderBoard();
+  renderMoveLog();
+  const win=checkWin(board,2);
+  if(win){ highlightWin(win); endGame('loss'); return; }
+  if(isBoardFull(board)){ endGame('draw'); return; }
+  currentTurn=1; updatePlayerBoxes(); updateArrows();
+  setStatus(`Your turn — drop a ${humanDisc} disc`);
+}
+
+function highlightWin(cells){
+  cells.forEach(([r,c])=>document.getElementById(`cell-${r}-${c}`).classList.add('win-flash'));
+}
+
+function endGame(result){
+  gameOver=true; updateArrows();
+  const msgs={win:'You connected four — well played!',loss:'AI wins this round. Try again!',draw:'Board full — it\'s a draw!'};
+  setStatus(msgs[result]);
+  saveGame(result);
+}
+
+function resetGame(){
+  board=emptyBoard();
+  const side=document.getElementById('side-sel').value;
+  humanColor=side;
+  if(side==='R'){ humanDisc='red'; aiDisc='yellow'; }
+  else { humanDisc='yellow'; aiDisc='red'; }
+  // Update AI disc indicator
+  document.getElementById('ai-disc').className='p-disc '+aiDisc;
+  document.querySelectorAll('.p-disc')[0].className='p-disc '+humanDisc;
+  currentTurn=1; gameOver=false; thinking=false; moveCount=0;
+  moveHistory=[]; savedToServer=false; gameStartTime=Date.now();
+  document.getElementById('go-overlay').classList.remove('show');
+  buildBoardDOM(); renderBoard(); renderMoveLog(); updatePlayerBoxes(); updateArrows();
+  setStatus(`Your turn — drop a ${humanDisc} disc`);
+  if(side==='Y'){ currentTurn=2; thinking=true; setStatus('AI goes first…','thinking'); setTimeout(doAIMove,400); }
+}
+
+// ── Save to Django ────────────────────────────────────────────────────────────
+function saveGame(result){
+  if(savedToServer) return; savedToServer=true;
+  const duration_s=Math.floor((Date.now()-gameStartTime)/1000);
+  const ai_depth=getDepth();
+  fetch(SAVE_URL,{
+    method:'POST',
+    headers:{'Content-Type':'application/json','X-CSRFToken':CSRF_TOKEN},
+    body:JSON.stringify({result,ai_depth,duration_s,moves:moveCount})
+  })
+  .then(r=>r.json())
+  .then(data=>{
+    const titleMap={win:'Victory!',loss:'Defeated',draw:'Draw'};
+    const subMap={win:'You connected four!',loss:'The AI connected four.',draw:'The board is full.'};
+    document.getElementById('go-title').textContent=titleMap[result];
+    document.getElementById('go-title').className='go-title '+result;
+    document.getElementById('go-sub').textContent=subMap[result];
+    // Discs
+    const d=document.getElementById('go-discs'); d.innerHTML='';
+    const d1=document.createElement('div'); d1.className='go-disc '+humanDisc;
+    const d2=document.createElement('div'); d2.className='go-disc '+aiDisc;
+    d.append(d1,d2);
+    if(data.status==='ok'){
+      const change=data.elo_change;
+      document.getElementById('live-elo').textContent=data.elo_after;
+      document.getElementById('go-elo-change').textContent=(change>=0?'+':'')+change+' ELO';
+      document.getElementById('go-elo-change').className='go-elo-change '+(change>0?'pos':change<0?'neg':'zero');
+    } else {
+      document.getElementById('go-elo-change').textContent='ELO update failed';
+    }
+    setTimeout(()=>document.getElementById('go-overlay').classList.add('show'),700);
+  })
+  .catch(()=>{
+    document.getElementById('go-title').textContent={win:'Victory!',loss:'Defeated',draw:'Draw'}[result];
+    document.getElementById('go-title').className='go-title '+result;
+    document.getElementById('go-sub').textContent='Could not save result.';
+    document.getElementById('go-elo-change').textContent='—';
+    setTimeout(()=>document.getElementById('go-overlay').classList.add('show'),700);
+  });
+}
+
+// ── Init ──────────────────────────────────────────────────────────────────────
+resetGame();
+</script>
+{% endblock %}
